@@ -7,6 +7,14 @@ import lombok.Setter;
 
 import java.util.Map;
 
+/**
+ * Data model representing lag information for a specific MirrorMaker 2 connector.
+ * 
+ * This class contains the connector name and a map of all topics that the connector
+ * is configured to replicate, along with their partition-level lag details.
+ * Each connector can replicate multiple topics, and each topic contains multiple
+ * partitions with individual offset and lag information.
+ */
 @NoArgsConstructor
 @AllArgsConstructor
 @Getter

@@ -9,17 +9,25 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * To Handle Exceptions occurred in this whole application.
+ * Global exception handler for the MM2 Lag Exporter application.
+ * 
+ * This class provides centralized exception handling for all REST endpoints,
+ * ensuring consistent error response formatting and proper logging of exceptions.
+ * It handles both generic exceptions and application-specific MM2 lag exporter exceptions.
  */
 @ControllerAdvice
 @Slf4j
 public class CustomExceptionHandler extends ResponseEntityExceptionHandler {
 
     /**
-     * To handle Common Exception.
+     * Handles generic exceptions that are not specifically caught by other handlers.
+     * 
+     * This method provides a fallback for any unexpected exceptions, ensuring that
+     * all errors result in a properly formatted HTTP response rather than exposing
+     * internal error details to clients.
      *
-     * @param ex Exception
-     * @return Object
+     * @param ex the generic exception that occurred
+     * @return ResponseEntity containing error details with HTTP 500 status
      */
     @ExceptionHandler(value = {Exception.class})
     public ResponseEntity<Object> handleException(Exception ex) {
@@ -28,10 +36,14 @@ public class CustomExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * To Handle Custom Exception MMLagExporterException.
+     * Handles application-specific MM2 lag exporter exceptions.
+     * 
+     * This method processes custom exceptions that carry specific HTTP status codes
+     * and error messages related to MM2 lag monitoring operations, such as topic
+     * not found errors or missing lag data scenarios.
      *
-     * @param ex MMLagExporterException
-     * @return Object
+     * @param ex the MM2 lag exporter specific exception
+     * @return ResponseEntity containing error details with the exception's HTTP status code
      */
     @ExceptionHandler(value = {MMLagExporterException.class})
     public ResponseEntity<Object> handleMMLagExporterException(MMLagExporterException ex) {

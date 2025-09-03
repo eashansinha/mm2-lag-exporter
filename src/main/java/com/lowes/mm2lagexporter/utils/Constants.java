@@ -1,5 +1,15 @@
 package com.lowes.mm2lagexporter.utils;
 
+/**
+ * Utility class containing application-wide constants for the MM2 Lag Exporter.
+ * 
+ * This class defines constants used throughout the application including:
+ * - Prometheus metric names and descriptions
+ * - Kafka consumer configuration values and timeouts
+ * - Scheduler timing configurations
+ * - Error messages for exception handling
+ * - Tag names for metric labeling
+ */
 public class Constants {
     public static final String SOURCE = "Source";
     public static final String TARGET = "Target";
@@ -21,6 +31,11 @@ public class Constants {
     public static final String ERROR_TOPIC_NOT_EXIST = "topic not exist to mirroring direction";
     public static final String ERROR_MIRRORING_NOT_EXIST = "Mirroring direction details not exist";
 
+    /**
+     * Private constructor to prevent instantiation of this utility class.
+     *
+     * @throws IllegalStateException if an attempt is made to instantiate this class
+     */
     private Constants() {
         throw new IllegalStateException("Constants Illegal state exception");
     }
