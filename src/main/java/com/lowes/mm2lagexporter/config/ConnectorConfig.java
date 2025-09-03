@@ -8,6 +8,18 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Configuration class for MM2 connector and cluster connectivity settings.
+ * 
+ * This class loads configuration properties that define:
+ * - Which MM2 connectors and topics to monitor for lag calculation
+ * - Source and target Kafka cluster connection details
+ * - Consumer behavior settings such as auto-restart capabilities
+ * 
+ * The connector mappings define which topics each MM2 connector is responsible
+ * for replicating, enabling the lag exporter to filter and organize lag data
+ * by connector and topic combinations.
+ */
 @Getter
 @Setter
 @Configuration

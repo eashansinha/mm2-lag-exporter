@@ -23,9 +23,17 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
- * This class Sends the mirroring lag information to REST API call and
- * also scheduler is available to get the lag information from
- * the topics and to update the metrics.
+ * Service responsible for calculating MirrorMaker 2 lag information and exposing Prometheus metrics.
+ * 
+ * This service acts as the central component for lag calculation by combining offset data
+ * from both source and target consumers. It provides lag information to REST API endpoints
+ * and continuously updates Prometheus metrics through scheduled operations.
+ * 
+ * Key responsibilities:
+ * - Calculate lag by comparing source log-end offsets with MM2 current offsets
+ * - Expose lag data through REST API endpoints
+ * - Register and update Prometheus gauge metrics for monitoring
+ * - Filter lag information by specific topics when requested
  */
 @Service
 public class LagExporterService {
@@ -35,6 +43,13 @@ public class LagExporterService {
     private final Map<String, AtomicLong> logEndOffset;
     private final Map<String, AtomicLong> mmOffset;
 
+    /**
+     * Constructs a new LagExporterService with required dependencies for lag calculation and metrics.
+     *
+     * @param mM2LagInfo shared data structure containing current lag information from consumers
+     * @param connectorConfig configuration containing connector and topic mappings
+     * @param meterRegistry Micrometer registry for registering Prometheus metrics
+     */
     public LagExporterService(MM2LagInfo mM2LagInfo,
                               ConnectorConfig connectorConfig,
                               MeterRegistry meterRegistry) {
@@ -46,18 +61,29 @@ public class LagExporterService {
     }
 
     /**
-     * @return returns the mirrormaker lag information to the REST API call.
+     * Retrieves the complete MirrorMaker 2 lag information for all configured connectors and topics.
+     * 
+     * This method returns the current state of lag data that has been populated by the
+     * source and target consumer services. The data includes log-end offsets, MM2 current
+     * offsets, calculated lag values, and cluster information.
+     *
+     * @return MM2LagInfo containing complete lag information for all connectors and topics
      */
     public MM2LagInfo getCurrentLagInfo() {
         return mM2LagInfo;
     }
 
     /**
-     * the mirror maker lag information for the specific topic to the REST API call.
+     * Retrieves MirrorMaker 2 lag information filtered for a specific topic.
+     * 
+     * This method validates that the requested topic exists in the current lag data
+     * and returns a filtered MM2LagInfo containing only the lag information for the
+     * specified topic across all connectors that replicate it.
      *
-     * @param topicName TopicName
-     * @return lag information
-     * @throws MMLagExporterException MMLagExporterException
+     * @param topicName the name of the topic to retrieve lag information for
+     * @return MM2LagInfo containing lag information filtered for the specified topic
+     * @throws MMLagExporterException if the topic does not exist in any mirroring direction
+     *                                or if no lag data is currently available
      */
     public MM2LagInfo getTopicLagInfo(String topicName) throws MMLagExporterException {
 
@@ -97,8 +123,15 @@ public class LagExporterService {
     }
 
     /**
-     * push the logend offset and mirrormaker2 offset metrics to prometheus
-     * and this method will get called by a scheduler to update the latest metrics.
+     * Updates Prometheus metrics with the latest log-end offset and MM2 offset values.
+     * 
+     * This method iterates through all configured connectors and topics, registering
+     * Prometheus gauge metrics if they don't exist, and updating them with current
+     * offset values. Two metrics are maintained:
+     * - mirrormaker_source_topics_logendoffset: Latest offset in source topics
+     * - mirrormaker_currentoffset: Current MM2 committed offset
+     * 
+     * This method is called by the scheduler to ensure metrics are continuously updated.
      */
     private void getCurrentLagForMetrics() {
         List<String> topicsList;
@@ -119,6 +152,12 @@ public class LagExporterService {
         }
     }
 
+    /**
+     * Updates Prometheus metrics for all topics within a specific connector.
+     * 
+     * @param connector the name of the MM2 connector
+     * @param connectorInfo the connector information containing topic and partition data
+     */
     private void updateConnectorLagMetrics(String connector, ConnectorInfo connectorInfo) {
         for (String topic : connectorInfo.getTopics().keySet()) {
             if (connectorInfo.getTopics().get(topic).getPartitions() != null) {
@@ -127,6 +166,22 @@ public class LagExporterService {
         }
     }
 
+    /**
+     * Updates Prometheus metrics for all partitions within a specific topic.
+     * 
+     * For each partition, this method:
+     * 1. Creates a unique key for metric identification
+     * 2. Registers Prometheus gauge metrics if they don't exist (one-time setup)
+     * 3. Updates the metric values with current offset data
+     * 
+     * Two metrics are maintained per partition:
+     * - Log-end offset from source cluster (latest available data)
+     * - MM2 current offset from target cluster (last replicated position)
+     *
+     * @param connector the name of the MM2 connector
+     * @param connectorInfo the connector information containing partition data
+     * @param topic the topic name being processed
+     */
     private void updateTopicPartitionLagMetrics(String connector, ConnectorInfo connectorInfo, String topic) {
         String keyString;
         Set<Integer> partitions = connectorInfo.getTopics().get(topic).getPartitions().keySet();
@@ -135,7 +190,6 @@ public class LagExporterService {
             if (!logEndOffset.containsKey(keyString)) {
                 logEndOffset.put(keyString, new AtomicLong(0));
 
-                // Push the logend offset metrics of the topics to prometheus
                 Gauge.builder(Constants.LOGENDOFFSET_METRICS_NAME, logEndOffset.get(keyString), Number::doubleValue)
                         .tag(Constants.CONNECTOR, connectorInfo.getConnectorName())
                         .tag(Constants.SOURCE_CLUSTER, mM2LagInfo.getSourceClusterAlias())
@@ -147,7 +201,6 @@ public class LagExporterService {
 
                 mmOffset.put(keyString, new AtomicLong(0));
 
-                // Push the mirrored offset metrics of the topics to prometheus
                 Gauge.builder(Constants.MMOFFSET_METRICS_NAME, mmOffset.get(keyString), Number::doubleValue)
                         .tag(Constants.CONNECTOR, connectorInfo.getConnectorName())
                         .tag(Constants.SOURCE_CLUSTER, mM2LagInfo.getSourceClusterAlias())
@@ -157,14 +210,18 @@ public class LagExporterService {
                         .description(Constants.MMOFFSET_METRICS_DOC)
                         .register(meterRegistry);
             }
-            // Update logend offset and mirrored offset with latest offset values
             logEndOffset.get(keyString).set(connectorInfo.getTopics().get(topic).getPartitions().get(partition).getLogEndOffset());
             mmOffset.get(keyString).set(connectorInfo.getTopics().get(topic).getPartitions().get(partition).getMmOffset());
         }
     }
 
     /**
-     * Scheduler to push the lag metrics in specific interval.Interval time is defaulted to 1 second with initial delay of 20 seconds.
+     * Scheduled method that updates Prometheus metrics with current lag information.
+     * 
+     * This method runs at fixed intervals (default: every 1 second) with an initial
+     * delay (default: 20 seconds) to allow consumer services to populate initial data.
+     * It ensures that Prometheus metrics are continuously updated with the latest
+     * offset values for monitoring and alerting purposes.
      */
     @Scheduled(fixedRateString = Constants.SCHEDULER_FREQUENCY, initialDelayString = Constants.SCHEDULER_INITIAL_DELAY)
     public void getLagForMetrics() {
